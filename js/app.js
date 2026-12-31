@@ -15,7 +15,7 @@
   'use strict';
 
   const APP_NAME = 'GladEyes';
-  const VERSION = '14';
+  const VERSION = '15';
   const cfg = window.PLEX_CONFIG || {};
   const pb = Object.assign({
     strategy: 'auto', hlsEngine: 'auto', container: 'mp4', forceTranscode: true,
@@ -183,6 +183,7 @@
   let idSeq = 0;
   const newId = () => Date.now().toString(36) + '.' + (++idSeq);
   const unsynced = new Set();   // screens the browser has no history entry for
+  let lastNavAt = 0;            // when we last navigated forward (see popstate guard below)
   const chain = (st, n) => (!st || n <= 0 ? null : Object.assign({}, st, { up: chain(st.up, n - 1) }));
 
   function navigate(next) {
@@ -201,6 +202,7 @@
       }
     } catch (e) { Log.add('history error ' + (e && e.name)); }
     if (!synced) unsynced.add(next.nid);
+    lastNavAt = Date.now();
     Log.add('open ' + next.screen + (synced ? '' : ' (no history entry)') + ' hl=' + history.length);
     render(next);
   }
@@ -248,6 +250,15 @@
   }
 
   window.addEventListener('popstate', (e) => {
+    // Guard (v15): after a glasses update, selecting an item also fired a system Back,
+    // so every screen instantly bounced to the previous one. A popstate arriving within
+    // a second of navigating forward is that stray Back, not the wearer: ignore it and
+    // restore the history entry it consumed.
+    if (current && Date.now() - lastNavAt < 1000) {
+      Log.add('ignored stray system back right after open ' + current.screen);
+      try { history.pushState(current, ''); } catch (err) { /* ignore */ }
+      return;
+    }
     let st = e.state;
     if (!st || !st.screen) st = ROOT;
     else if (st.screen === 'player') st = st.up || ROOT;      // nothing to resume: go to the movie's page instead
