@@ -15,7 +15,7 @@
   'use strict';
 
   const APP_NAME = 'GladEyes';
-  const VERSION = '15';
+  const VERSION = '16';
   const cfg = window.PLEX_CONFIG || {};
   const pb = Object.assign({
     strategy: 'auto', hlsEngine: 'auto', container: 'mp4', forceTranscode: true,
@@ -184,6 +184,7 @@
   const newId = () => Date.now().toString(36) + '.' + (++idSeq);
   const unsynced = new Set();   // screens the browser has no history entry for
   let lastNavAt = 0;            // when we last navigated forward (see popstate guard below)
+  let expectBack = false;       // true when WE asked for history.back() (Back button / Exit)
   const chain = (st, n) => (!st || n <= 0 ? null : Object.assign({}, st, { up: chain(st.up, n - 1) }));
 
   function navigate(next) {
@@ -214,6 +215,7 @@
     Log.add(source + ' from ' + cur.screen);
     if (!up) { history.back(); return; }                     // already at the top: let the system take over
     if (unsynced.has(cur.nid)) { leaveInternally(cur, up); return; }
+    expectBack = true;
     history.back();
     // If the browser doesn't act on it, don't leave you stuck.
     setTimeout(() => {
@@ -250,12 +252,15 @@
   }
 
   window.addEventListener('popstate', (e) => {
-    // Guard (v15): after a glasses update, selecting an item also fired a system Back,
-    // so every screen instantly bounced to the previous one. A popstate arriving within
-    // a second of navigating forward is that stray Back, not the wearer: ignore it and
-    // restore the history entry it consumed.
-    if (current && Date.now() - lastNavAt < 1000) {
-      Log.add('ignored stray system back right after open ' + current.screen);
+    // Guard (v15/v16): after a glasses update, selecting an item also fired a system
+    // Back a moment later, so every screen bounced to the previous one. A popstate we
+    // did not ask for, arriving within 5s of navigating forward, is that stray Back:
+    // ignore it and restore the history entry it consumed. (The on-screen Back button
+    // sets expectBack, so it always works; a genuine system Back within those 5s needs
+    // a second press.)
+    if (expectBack) { expectBack = false; }
+    else if (current && Date.now() - lastNavAt < 5000) {
+      Log.add('ignored stray system back ' + ((Date.now() - lastNavAt) / 1000).toFixed(1) + 's after open ' + current.screen);
       try { history.pushState(current, ''); } catch (err) { /* ignore */ }
       return;
     }
