@@ -15,7 +15,7 @@
   'use strict';
 
   const APP_NAME = 'GladEyes';
-  const VERSION = '16';
+  const VERSION = '17';
   const cfg = window.PLEX_CONFIG || {};
   const pb = Object.assign({
     strategy: 'auto', hlsEngine: 'auto', container: 'mp4', forceTranscode: true,
@@ -210,6 +210,13 @@
 
   /** Go up one screen. Used by the Back button and the player's Exit. */
   function goBack(source) {
+    // Guard (v17): the stray Back may arrive as a second select landing on the Back
+    // button (first focusable on the new screen), not as a system popstate. Ignore
+    // Back/Exit activations within 3s of opening a screen.
+    if (Date.now() - lastNavAt < 3000) {
+      Log.add('ignored ' + source + ' ' + ((Date.now() - lastNavAt) / 1000).toFixed(1) + 's after open ' + (current && current.screen));
+      return;
+    }
     const cur = current;
     const up = cur.up || (cur.screen === 'libraries' ? null : ROOT);
     Log.add(source + ' from ' + cur.screen);
